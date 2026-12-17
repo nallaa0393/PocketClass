@@ -1,0 +1,17 @@
+{
+  "name": "Tessel — micro-learning",
+  "short_name": "Tessel",
+  "description": "Turn a goal and a spare five minutes into a focused, measurable micro-lesson.",
+  "start_url": "/home",
+  "display": "standalone",
+  "background_color": "#F6F2E9",
+  "theme_color": "#F6F2E9",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

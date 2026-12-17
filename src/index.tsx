@@ -1,7 +1,8 @@
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
-import { ensureSchema } from './server/db'
+import { ensureSchema, seedAccounts } from './server/db'
+import { hashPassword } from './server/auth'
 import { seedLibrary } from './server/library'
 import { loadUser, type AppEnv } from './server/auth'
 import { authRoutes } from './server/routes/auth'
@@ -23,6 +24,7 @@ function boot(db: D1Database): Promise<void> {
     booted = (async () => {
       await ensureSchema(db)
       await seedLibrary(db)
+      await seedAccounts(db, hashPassword)
     })().catch((err) => {
       booted = null
       throw err

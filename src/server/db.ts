@@ -101,3 +101,26 @@ export async function audit(
 }
 
 export const json = parseJson
+
+/** Seeds the demo operator and a demo learner once. Idempotent. */
+export async function seedAccounts(db: D1Database, hashPassword: (p: string) => Promise<string>): Promise<void> {
+  const now = nowIso()
+  const accounts = [
+    { id: 'user-admin', email: 'admin@tessel.app', name: 'Ada Okafor', role: 'super_admin', pass: 'tessel-admin-2026', goal: 'Run a careful learning platform' },
+    { id: 'user-learner', email: 'learner@tessel.app', name: 'Sam Rivera', role: 'learner', pass: 'tessel-learner-2026', goal: 'Remember what I read' },
+  ]
+  for (const a of accounts) {
+    const existing = await one<{ id: string }>(db, `SELECT id FROM users WHERE id = ?`, a.id)
+    if (existing) continue
+    const emailTaken = await one<{ id: string }>(db, `SELECT id FROM users WHERE email_normalized = ?`, a.email)
+    if (emailTaken) continue
+    const hash = await hashPassword(a.pass)
+    await run(
+      db,
+      `INSERT INTO users (id, email, email_normalized, display_name, password_hash, role, status, goal, locale, timezone, onboarding_completed_at, privacy_consent_version, created_at, updated_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      a.id, a.email, a.email, a.name, hash, a.role, 'active', a.goal, 'en', 'UTC', a.role === 'learner' ? null : now, '2026.12', now, now,
+    )
+    await run(db, `INSERT OR IGNORE INTO user_preferences (user_id, updated_at) VALUES (?, ?)`, a.id, now)
+  }
+}

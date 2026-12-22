@@ -304,11 +304,19 @@ adminRoutes.patch('/users/:id/roles', async (c) => {
   if (!target) return problem(c, 404, 'NOT_FOUND', 'User not found.')
   const body = await readJson(c)
   const role = clean(body.role, 30)
-  if (!['learner', 'content_moderator', 'super_admin'].includes(role)) return problem(c, 400, 'VALIDATION_ERROR', 'Unknown role.')
+  if (!['learner', 'author', 'content_moderator', 'super_admin'].includes(role)) return problem(c, 400, 'VALIDATION_ERROR', 'Unknown role.')
   const reason = clean(body.reason, 200)
   if (!reason) return problem(c, 400, 'VALIDATION_ERROR', 'A reason is required.')
   if (role === 'super_admin' && !body.second_approval) return problem(c, 422, 'POLICY_BLOCKED', 'Granting Super_Admin requires a second approver (dual approval).', { dual_approval_required: true })
   await run(db, `UPDATE users SET role = ?, updated_at = ? WHERE id = ?`, role, nowIso(), target.id)
+  if (role === 'author') {
+    // Authorising an account provisions its author profile (1:1, ACTIVE).
+    await run(
+      db,
+      `INSERT OR IGNORE INTO author_profiles (id, user_id, display_name, bio, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
+      `ap-${target.id}`, target.id, target.display_name ?? target.email, 'Course author at Tessel.', 'ACTIVE', nowIso(), nowIso(),
+    )
+  }
   await audit(db, { actorType: 'admin', actorId: actor.id, actorEmail: actor.email, actorRole: actor.role, action: 'admin.user.role_changed', resourceType: 'user', resourceId: target.id, reason, payload: { from: target.role, to: role } })
   return ok(c, { role })
 })

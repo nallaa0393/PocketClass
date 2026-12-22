@@ -10,6 +10,7 @@ import { topicRoutes } from './server/routes/topics'
 import { sessionRoutes } from './server/routes/sessions'
 import { libraryRoutes } from './server/routes/library'
 import { adminRoutes } from './server/routes/admin'
+import { authorRoutes, syncAuthoredTopics } from './server/routes/author'
 import { SPA_SHELL } from './shell'
 
 const app = new Hono<AppEnv>()
@@ -25,6 +26,7 @@ function boot(db: D1Database): Promise<void> {
       await ensureSchema(db)
       await seedLibrary(db)
       await seedAccounts(db, hashPassword)
+      await syncAuthoredTopics(db).catch((err) => console.error('sync_authored_topics', err?.message))
     })().catch((err) => {
       booted = null
       throw err
@@ -45,6 +47,7 @@ api.route('/', authRoutes)
 api.route('/', topicRoutes)
 api.route('/', sessionRoutes)
 api.route('/', libraryRoutes)
+api.route('/author', authorRoutes)
 api.route('/admin', adminRoutes)
 
 api.onError((err, c) => {

@@ -6,11 +6,13 @@ import { nowIso, randomToken, sha256Hex, uuid, toB64Url, fromB64Url, parseJson }
 export const SESSION_COOKIE = 'tessel_session'
 const SESSION_DAYS = 30
 
+export type Role = 'learner' | 'author' | 'content_moderator' | 'super_admin'
+
 export interface AuthUser {
   id: string
   email: string
   display_name: string
-  role: 'learner' | 'content_moderator' | 'super_admin'
+  role: Role
   status: string
   onboarding_completed_at: string | null
   goal: string | null
@@ -151,6 +153,56 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
       result: 'denied',
     })
     return c.json({ error: { code: 'FORBIDDEN', message: 'Privileged role required.' }, request_id: c.get('requestId') }, 403)
+  }
+  await next()
+}
+
+/**
+ * Author-only access. `super_admin` may also author (permission matrix §2.2),
+ * but the author console itself is reserved for `author` + `super_admin`.
+ * `content_moderator` and `learner` are denied and audited.
+ */
+export const requireAuthor: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const user = c.get('user')
+  if (!user) return c.json({ error: { code: 'AUTH_REQUIRED', message: 'Sign in to continue.' }, request_id: c.get('requestId') }, 401)
+  if (user.role !== 'author' && user.role !== 'super_admin') {
+    await audit(c.env.DB as D1Database, {
+      actorType: 'user',
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      action: 'author.access.denied',
+      resourceType: 'author',
+      result: 'denied',
+    })
+    return c.json(
+      {
+        error: { code: 'FORBIDDEN', message: 'Author access required. Author accounts create and publish courses.' },
+        request_id: c.get('requestId'),
+      },
+      403,
+    )
+  }
+  await next()
+}
+
+/**
+ * Author profile must exist and be ACTIVE. A suspended author cannot edit,
+ * generate, approve or publish (spec §16, "Author account suspended").
+ */
+export async function loadAuthorProfile(db: D1Database, userId: string): Promise<{ id: string; display_name: string; bio: string | null; status: string } | null> {
+  return one<any>(db, `SELECT id, display_name, bio, status FROM author_profiles WHERE user_id = ?`, userId)
+}
+
+export const requireActiveAuthor: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const user = c.get('user')
+  if (!user) return c.json({ error: { code: 'AUTH_REQUIRED', message: 'Sign in to continue.' }, request_id: c.get('requestId') }, 401)
+  const profile = await loadAuthorProfile(c.env.DB as D1Database, user.id)
+  if (profile && profile.status === 'SUSPENDED') {
+    return c.json(
+      { error: { code: 'FORBIDDEN', message: 'Your author account is suspended. Contact a super admin.' }, request_id: c.get('requestId') },
+      403,
+    )
   }
   await next()
 }

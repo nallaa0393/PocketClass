@@ -51,6 +51,7 @@ function sessionDto(row: SessionRow) {
     recall_ms: plan.recallMs ?? 0,
     scope: plan.scope ?? 'full',
     configuration: config,
+    is_preview: !!row.is_preview,
     created_at: row.created_at,
     updated_at: row.updated_at,
   }
@@ -175,8 +176,10 @@ sessionRoutes.post('/sessions/:id/start', async (c) => {
     `UPDATE learning_sessions SET status = 'active', started_at = COALESCE(started_at, ?), active_asset_id = ?, plan = ?, progress_version = progress_version + 1, updated_at = ? WHERE id = ?`,
     now, `${row.id}:${row.selected_modality}`, JSON.stringify(plan), now, row.id,
   )
-  await run(db, `INSERT OR IGNORE INTO sub_topic_progress (user_id, sub_topic_id, topic_id, status, updated_at) VALUES (?,?,?,?,?)`, row.user_id, sub.id, found.topic.id, 'in_progress', now)
-  await run(db, `UPDATE sub_topic_progress SET last_session_id = ?, updated_at = ? WHERE user_id = ? AND sub_topic_id = ?`, row.id, now, row.user_id, sub.id)
+  if (!row.is_preview) {
+    await run(db, `INSERT OR IGNORE INTO sub_topic_progress (user_id, sub_topic_id, topic_id, status, updated_at) VALUES (?,?,?,?,?)`, row.user_id, sub.id, found.topic.id, 'in_progress', now)
+    await run(db, `UPDATE sub_topic_progress SET last_session_id = ?, updated_at = ? WHERE user_id = ? AND sub_topic_id = ?`, row.id, now, row.user_id, sub.id)
+  }
   await audit(db, { actorType: 'user', actorId: row.user_id, action: 'session.started', resourceType: 'learning_session', resourceId: row.id, payload: { modality: row.selected_modality, hash: manifest.contentHash } })
   return ok(c, { status: 'active', generation_job_id: workflowId, manifest_url: `/v1/sessions/${row.id}/manifest`, progress_version: row.progress_version + 1 })
 })
@@ -421,6 +424,15 @@ sessionRoutes.post('/sessions/:id/assessment/submit', async (c) => {
   const found = findSubTopic(row.sub_topic_id)
   const now2 = nowIso()
 
+  if (row.is_preview) {
+    // Author preview: grade against the frozen preview question set and return,
+    // without writing learner mastery or scheduling spaced recall.
+    return ok(c, {
+      attempt: attemptNumber, score, passed, retry_allowed: false, session_status: 'active', next_action: 'summary',
+      results, mastery: { sub_topic_id: row.sub_topic_id, status: 'preview', best_score: score },
+      title: found?.sub.title ?? null, preview: true, notice: 'AUTHOR PREVIEW — NOT YET PUBLISHED',
+    })
+  }
   // Mastery evidence: a completed sub-topic requires assessment evidence, never playback alone.
   const progress = await one<any>(db, `SELECT * FROM sub_topic_progress WHERE user_id = ? AND sub_topic_id = ?`, row.user_id, row.sub_topic_id)
   const priorAttempts = progress?.attempts ?? 0

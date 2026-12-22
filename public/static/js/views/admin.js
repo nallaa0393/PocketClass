@@ -291,7 +291,7 @@ async function renderUsers({ root, seq, query }) {
   root.querySelector('#u-search')?.addEventListener('submit', (e) => { e.preventDefault(); navigate('/admin/users?q=' + encodeURIComponent(root.querySelector('#uq').value.trim())) })
   root.querySelectorAll('[data-role]').forEach((b) => b.addEventListener('click', () => {
     openModal(`<div class="sheet-head"><h3>Change role</h3><button class="btn-raw" data-close aria-label="Close">${icon('x', 18)}</button></div>
-      <div class="field"><label for="role-sel">Role</label><select class="select" id="role-sel">${['learner', 'content_moderator', 'super_admin'].map((r) => `<option value="${r}" ${r === b.dataset.cur ? 'selected' : ''}>${r.replace('_', ' ')}</option>`).join('')}</select></div>
+      <div class="field"><label for="role-sel">Role</label><select class="select" id="role-sel">${['learner', 'author', 'content_moderator', 'super_admin'].map((r) => `<option value="${r}" ${r === b.dataset.cur ? 'selected' : ''}>${r.replace('_', ' ')}</option>`).join('')}</select></div>
       <div class="field" style="margin-top:10px"><label for="role-why">Reason</label><input class="input" id="role-why" placeholder="Why is this change needed?"></div>
       <label class="row gap-2 small" style="margin-top:10px"><input type="checkbox" id="role-second"> A second approver has signed off (required for Super Admin)</label>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-accent" id="role-go">Apply</button></div>`, { label: 'Change role', onMount(sheet, modal) {

@@ -1,4 +1,4 @@
-import { SCHEMA_STATEMENTS } from './schema'
+import { MIGRATIONS, SCHEMA_STATEMENTS } from './schema'
 import { nowIso, parseJson, sha256Hex, uuid } from '../lib/util'
 
 export interface Env {
@@ -10,12 +10,39 @@ export type Ctx = { env: Env }
 
 let schemaReady: Promise<void> | null = null
 
-/** Idempotently applies the schema. Runs once per isolate; safe across cold starts. */
+/**
+ * Applies the schema. Runs once per isolate; safe across cold starts.
+ *  1. Base schema (`CREATE TABLE IF NOT EXISTS …`) — always re-run, fully idempotent.
+ *  2. Forward migrations from migrations/0002+ — applied exactly once each and recorded
+ *     in `schema_migrations`, because they may be non-idempotent (e.g. table rebuilds).
+ */
 export async function ensureSchema(db: D1Database): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
       for (const stmt of SCHEMA_STATEMENTS) {
         await db.prepare(stmt).run()
+      }
+      await db
+        .prepare(`CREATE TABLE IF NOT EXISTS schema_migrations (id TEXT PRIMARY KEY, applied_at TEXT NOT NULL, statement_count INTEGER NOT NULL DEFAULT 0)`)
+        .run()
+      const applied = await all<{ id: string }>(db, `SELECT id FROM schema_migrations`)
+      const appliedIds = new Set(applied.map((r) => r.id))
+      for (const migration of MIGRATIONS) {
+        if (appliedIds.has(migration.id)) continue
+        for (const stmt of migration.statements) {
+          // A migration can be interrupted (or the local file reused) between the
+          // schema change and the bookkeeping row. Re-running a statement that is
+          // already applied is a no-op; anything else is a real failure.
+          try {
+            await db.prepare(stmt).run()
+          } catch (err: any) {
+            const msg = String(err?.message ?? err)
+            if (!/duplicate column name|already exists/i.test(msg)) throw err
+          }
+        }
+        await db
+          .prepare(`INSERT OR REPLACE INTO schema_migrations (id, applied_at, statement_count) VALUES (?, ?, ?)`)
+          .run(migration.id, nowIso(), migration.statements.length)
       }
     })().catch((err) => {
       schemaReady = null
@@ -102,11 +129,12 @@ export async function audit(
 
 export const json = parseJson
 
-/** Seeds the demo operator and a demo learner once. Idempotent. */
+/** Seeds the demo operator, a demo learner and a demo author once. Idempotent. */
 export async function seedAccounts(db: D1Database, hashPassword: (p: string) => Promise<string>): Promise<void> {
   const now = nowIso()
   const accounts = [
     { id: 'user-admin', email: 'admin@tessel.app', name: 'Ada Okafor', role: 'super_admin', pass: 'tessel-admin-2026', goal: 'Run a careful learning platform' },
+    { id: 'user-author', email: 'author@tessel.app', name: 'Mira Lindqvist', role: 'author', pass: 'tessel-author-2026', goal: 'Turn good sources into short courses' },
     { id: 'user-learner', email: 'learner@tessel.app', name: 'Sam Rivera', role: 'learner', pass: 'tessel-learner-2026', goal: 'Remember what I read' },
   ]
   for (const a of accounts) {
@@ -122,5 +150,19 @@ export async function seedAccounts(db: D1Database, hashPassword: (p: string) => 
       a.id, a.email, a.email, a.name, hash, a.role, 'active', a.goal, 'en', 'UTC', a.role === 'learner' ? null : now, '2026.12', now, now,
     )
     await run(db, `INSERT OR IGNORE INTO user_preferences (user_id, updated_at) VALUES (?, ?)`, a.id, now)
+  }
+
+  // Author profile for every account holding the author role (1:1, ACTIVE by default).
+  try {
+    const authors = await all<{ id: string; display_name: string }>(db, `SELECT id, display_name FROM users WHERE role = 'author'`)
+    for (const u of authors) {
+      await run(
+        db,
+        `INSERT OR IGNORE INTO author_profiles (id, user_id, display_name, bio, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?)`,
+        `ap-${u.id}`, u.id, u.display_name, 'Course author at Tessel.', 'ACTIVE', now, now,
+      )
+    }
+  } catch (err) {
+    console.error('seed_author_profiles', (err as any)?.message)
   }
 }

@@ -10,6 +10,7 @@ import { renderSetup, renderCheckpoint, renderSummary } from './views/session-fl
 import { renderPlayer } from './views/player.js'
 import { renderLibrary, renderProfile } from './views/account.js'
 import { renderAdminLogin, renderAdmin } from './views/admin.js'
+import { renderAuthorDashboard, renderAuthorCreate, renderAuthorCourse } from './views/author.js'
 
 /** Wraps a view so it requires an authenticated session. */
 function guarded(fn) {
@@ -42,6 +43,12 @@ router.register('/session/:sessionId/checkpoint', guarded(renderCheckpoint))
 router.register('/session/:sessionId/summary', guarded(renderSummary))
 router.register('/library', guarded(renderLibrary))
 router.register('/profile', guarded(renderProfile))
+
+// Author studio (author + super_admin only)
+router.register('/author', async ({ root }) => navigate('/author/dashboard', { replace: true }))
+router.register('/author/dashboard', guarded(renderAuthorDashboard))
+router.register('/author/courses/new', guarded(renderAuthorCreate))
+router.register('/author/courses/:courseId', guarded(renderAuthorCourse))
 
 // Admin
 router.register('/admin/login', renderAdminLogin)

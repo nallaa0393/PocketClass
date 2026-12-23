@@ -18,7 +18,9 @@ const aside = `
 export async function renderAuth({ root, query, seq }) {
   setPageTitle('Sign in')
   let mode = query.mode === 'register' ? 'register' : 'login'
-  const next = query.next ? String(query.next) : null
+  // Guards send `returnTo`, the author/admin sign-in links send `next` — accept both.
+  const nextRaw = query.next || query.returnTo
+  const next = nextRaw && String(nextRaw).startsWith('/') ? String(nextRaw) : null
 
   root.innerHTML = `<div class="auth-wrap">
     ${aside}
@@ -107,10 +109,16 @@ export async function renderAuth({ root, query, seq }) {
           return
         }
         await loadSession()
+        const role = state.user?.role
         if (data.onboarding_required || state.onboarding) {
           navigate(next ? `/onboarding?next=${encodeURIComponent(next)}` : '/onboarding')
+        } else if (next && next.startsWith('/')) {
+          navigate(next)
+        } else if (role === 'author') {
+          // Authors land in the author studio; super admins keep the admin console.
+          navigate('/author/dashboard')
         } else {
-          navigate(next && next.startsWith('/') ? next : '/home')
+          navigate('/home')
         }
       } catch (err) {
         btn.disabled = false

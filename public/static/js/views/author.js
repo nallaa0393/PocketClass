@@ -60,6 +60,28 @@ function guardAuthor(ctx) {
   return true
 }
 
+// ---- Sign in ----------------------------------------------------------------
+// Static entry point for the author console, mirroring /admin/login. Shows the
+// seeded author credentials and hands off to the shared sign-in page.
+export async function renderAuthorLogin({ root }) {
+  setPageTitle('Author sign in')
+  if (state.authed && (state.user?.role === 'author' || state.user?.role === 'super_admin')) {
+    navigate('/author/dashboard', { replace: true })
+    return
+  }
+  root.innerHTML = `<div class="mk-wrap" style="padding:80px 24px;max-width:560px">
+    <p class="eyebrow">Author studio</p>
+    <h1 style="margin:14px 0 10px">Sign in as a course author.</h1>
+    <p class="lede">Authors upload a PDF (or start from a title), let the assistant draft the course, then review, approve and publish it. Nothing reaches learners until you approve a version.</p>
+    <div class="notice" style="margin-top:20px">${icon('shield', 17)}<span>Seeded author: <strong>author@tessel.app</strong> / <strong>tessel-author-2026</strong></span></div>
+    <div class="row gap-2" style="margin-top:24px;flex-wrap:wrap">
+      <a class="btn btn-accent" href="/auth?next=/author/dashboard" data-link>Go to sign in ${icon('arrowRight', 16)}</a>
+      <a class="btn btn-ghost" href="/welcome" data-link>Back</a>
+    </div>
+    <p class="tiny muted" style="margin-top:22px">Administrators can grant the author role from the admin console under Users.</p>
+  </div>`
+}
+
 // ---- Dashboard --------------------------------------------------------------
 export async function renderAuthorDashboard({ root, seq }) {
   setPageTitle('Author studio')

@@ -386,6 +386,10 @@ export function shell({ active = '', content = '', navCount = 0, wide = false })
     { id: 'library', href: '/library', label: 'Library', ic: 'library', count: navCount || null },
     { id: 'profile', href: '/profile', label: 'Profile', ic: 'user' },
   ]
+  // Authors (and super admins) get a shortcut into the author studio.
+  if (u.role === 'author' || u.role === 'super_admin') {
+    links.push({ id: 'author', href: '/author/dashboard', label: 'Author studio', ic: 'edit' })
+  }
   const navHtml = links
     .map((l) => `<a class="rail-link" href="${l.href}" data-link ${active === l.id ? 'aria-current="page"' : ''}>${icon(l.ic, 18)}<span>${l.label}</span>${l.count ? `<span class="count">${l.count}</span>` : ''}</a>`)
     .join('')

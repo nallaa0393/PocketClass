@@ -13,12 +13,16 @@ Runs as a single Cloudflare Worker (Hono) with a D1 database and a vanilla-JS SP
 
 ### Demo accounts (seeded on first boot)
 
-| Role | Email | Password |
-|---|---|---|
-| Learner | `learner@tessel.app` | `tessel-learner-2026` |
-| Super admin | `admin@tessel.app` | `tessel-admin-2026` |
+| Role | Email | Password | Console |
+|---|---|---|---|
+| Learner | `learner@tessel.app` | `tessel-learner-2026` | `/home` |
+| Author | `author@tessel.app` | `tessel-author-2026` | `/author/dashboard` |
+| Super admin | `admin@tessel.app` | `tessel-admin-2026` | `/admin/dashboard` |
 
 Or create your own account from `/auth` (the wizard walks through onboarding).
+
+**Author sign-in page**: `/author/login` (shows the seeded author credentials and hands off to `/auth?next=/author/dashboard`).
+After signing in, an account with the `author` role is taken straight to the author studio; a `super_admin` can open either console.
 
 ## What's implemented
 
@@ -39,6 +43,17 @@ Or create your own account from `/auth` (the wizard walks through onboarding).
 - `/session/:id/summary` takeaways, mastery evidence, next unlocked node, spaced-recall schedule, rating, report
 - `/library` saved topics, bookmarks, notes, offline downloads
 - `/profile` goal, preferences, accessibility (reduce motion, high contrast, text scale, captions), notification consent, devices, export, deletion request, logout / logout-all
+
+### Author studio (`/author/*`, author or super_admin role)
+- `/author/login` entry page with the seeded author credentials
+- `/author/dashboard` — the author's own courses with status (DRAFT → CONTENT_REVIEW → APPROVED → PUBLISHED), format and duration
+- `/author/courses/new` — create wizard: upload a **PDF** (text extracted in-worker, no external service) or supply a transcript for audio/video, or start from a title alone; pick the output format (**Images / Audio / Video**) and lesson duration (2 / 5 / 10 / 15 / 20 min) before generating
+- `/author/courses/:id` — workspace tabs: **overview · sources · content · review · publish**
+  - **content**: lesson list, edit a lesson, regenerate a lesson with a steer
+  - **review**: open the preview in the learner player under the notice **AUTHOR PREVIEW — NOT YET PUBLISHED** (preview sessions are flagged `is_preview` and never write learner progress), then approve
+  - **publish**: publish an approved version to learners, or unpublish it
+- AI content never auto-publishes. Approval is explicit, pinned to an immutable course version, and revoked when that version is edited; only an approved version can be published.
+- Authors only see and edit their own courses, and the author console never shows admin navigation.
 
 ### Admin console (`/admin/*`, privileged role required)
 - `/admin/dashboard` telemetry: learners, sessions, completion rate, assessment mean, tier/modality distribution, agent latency & fallbacks
@@ -66,6 +81,9 @@ Privileged mutations require a **step-up (sudo) password confirmation** (`POST /
 - **Storage**: Cloudflare **D1** (`DB` binding, schema in `migrations/0001_schema.sql`, mirrored at runtime in `src/server/schema.ts`)
 - **Tables**: users, auth_sessions, user_preferences, mfa_challenges, topics, sub_topics, learning_sessions, session_assets, session_checkpoints, sub_topic_progress, assessment_answers, saved_topics, bookmarks, notes, downloads, recall_items, recommendations, moderation_items, agent_configs, agent_executions, audit_logs, rate_limits
 - **Lesson content**: `src/content/` — 4 approved topics (`spaced-repetition`, `compound-interest`, `cognitive-load`, `sleep-learning`), 12 sub-topics, each with hook → concepts → worked example → 2 questions → sources
+- **Authoring tables** (`migrations/0002_authoring.sql`): author_profiles, courses, course_sources, course_versions, course_modules, course_lessons, course_media_assets, course_approvals, course_generation_jobs, plus `learning_sessions.is_preview`
+- **Authoring engine**: `src/server/authoring.ts` turns a source (PDF text, transcript or title) into modules → lessons → the same `SubTopicSeed` shape the compiler and learner player already consume; approved courses are published into `topics` / `sub_topics` and registered in memory so the existing learner pipeline resolves them with no learner-code changes
+- **PDF extraction**: `src/lib/pdftext.ts` — dependency-free text-layer extraction (ASCII85 / Flate / Hex); scanned PDFs without a text layer report `no_text_layer` instead of yielding empty content
 - **Compiler**: `src/lib/compiler.ts` turns a sub-topic record into an audio/video/picture manifest (segments, word timings, captions VTT, cards, alt text, content hash)
 - **Auth**: PBKDF2-SHA256 password hashes, opaque HttpOnly session cookie (30 days), rate limits on login/register, generic failure messages
 
@@ -84,7 +102,8 @@ src/
     library.ts         library seeding, progress map, topic DTOs, prompt interpreter
     agents.ts          agent wrappers + planner/optimizer/router/QA/recommendations
     http.ts            response helpers
-    routes/            auth, topics, sessions, library, admin
+    authoring.ts       deterministic course authoring engine (plan → seeds → assets)
+    routes/            auth, topics, sessions, library, admin, author
 public/static/
   app.css              design system (paper/ink editorial)
   js/core.js           API client, router, icons, shell, toasts, modal
@@ -92,7 +111,7 @@ public/static/
   js/app.js            route table + bootstrap
   js/views/            welcome, auth, onboarding, home, explore, curriculum,
                        session-flow (setup/checkpoint/summary), player,
-                       account (library/profile), admin
+                       account (library/profile), admin, author
 ```
 
 ## Local development
@@ -115,7 +134,7 @@ npm run schema:gen
 - **Platform**: Cloudflare Pages / Workers (D1 binding `DB` in `wrangler.jsonc`)
 - **Status**: ✅ Runs locally; ready to deploy
 - **Tech stack**: Hono 4 + TypeScript, Cloudflare D1, vanilla ES-module SPA, hand-written CSS
-- **Last updated**: 2026-12-17
+- **Last updated**: 2026-12-23
 
 ## Not implemented (out of scope for this build)
 - OAuth/OIDC SSO (buttons present, provider registry stubbed), magic links, password reset

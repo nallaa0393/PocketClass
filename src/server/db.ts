@@ -40,9 +40,11 @@ export async function ensureSchema(db: D1Database): Promise<void> {
             if (!/duplicate column name|already exists/i.test(msg)) throw err
           }
         }
+        // NOTE: D1's `run()` takes no bind arguments — values must go through `.bind()`.
         await db
           .prepare(`INSERT OR REPLACE INTO schema_migrations (id, applied_at, statement_count) VALUES (?, ?, ?)`)
-          .run(migration.id, nowIso(), migration.statements.length)
+          .bind(migration.id, nowIso(), migration.statements.length)
+          .run()
       }
     })().catch((err) => {
       schemaReady = null
